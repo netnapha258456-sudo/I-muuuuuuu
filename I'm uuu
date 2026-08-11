@@ -1,0 +1,373 @@
+local player = game.Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+-- ลบของเก่าและตั้งค่าไม่ให้หายตอนตาย
+if playerGui:FindFirstChild("CustomScriptHub") then playerGui.CustomScriptHub:Destroy() end
+
+local screenGui = Instance.new("ScreenGui", playerGui)
+screenGui.Name = "CustomScriptHub"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.DisplayOrder = 999999
+
+-- [ฟังก์ชันสร้างขอบ/เส้นสีรุ้งสำหรับกรอบ]
+local function applyRainbow(obj, thickness)
+    local stroke = Instance.new("UIStroke", obj)
+    stroke.Thickness = thickness or 2
+    task.spawn(function()
+        while stroke and stroke.Parent do
+            for i = 0, 1, 0.005 do
+                if not stroke or not stroke.Parent then break end
+                stroke.Color = Color3.fromHSV(i, 1, 1)
+                task.wait(0.05)
+            end
+        end
+    end)
+end
+
+-- [ฟังก์ชันสำหรับทำให้ตัวอักษรเปลี่ยนเป็นสีรุ้ง]
+local function applyRainbowText(textLabel)
+    task.spawn(function()
+        while textLabel and textLabel.Parent do
+            for i = 0, 1, 0.005 do
+                if not textLabel or not textLabel.Parent then break end
+                textLabel.TextColor3 = Color3.fromHSV(i, 1, 1)
+                task.wait(0.05)
+            end
+        end
+    end)
+end
+
+-- [ระบบลากที่รองรับ Mobile & PC]
+local function makeDraggable(obj)
+    local dragging, dragStart, startPos
+    obj.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; dragStart = input.Position; startPos = obj.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            obj.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end end)
+end
+
+-- ==================== หน้าต่างต้อนรับ (Intro Screen) ====================
+local introFrame = Instance.new("Frame", screenGui)
+introFrame.Size = UDim2.new(1, 0, 1, 0)
+introFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+introFrame.BorderSizePixel = 0
+introFrame.ZIndex = 10
+
+-- ลายเส้นสีรุ้งตัดผ่านหน้าจอ
+local introLine = Instance.new("Frame", introFrame)
+introLine.Size = UDim2.new(1.5, 0, 0, 6)
+introLine.Position = UDim2.new(-0.25, 0, 0.5, -3)
+introLine.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+introLine.Rotation = 15
+introLine.BorderSizePixel = 0
+introLine.ZIndex = 11
+applyRainbow(introLine, 6)
+
+-- ตัวอักษรต้อนรับตรงกลาง
+local introText = Instance.new("TextLabel", introFrame)
+introText.Size = UDim2.new(1, 0, 0, 60)
+introText.Position = UDim2.new(0, 0, 0.5, -50)
+introText.BackgroundTransparency = 1
+introText.Text = "(@สคริปฟรี./67/.)"
+introText.TextColor3 = Color3.fromRGB(255, 255, 255)
+introText.TextSize = 28
+introText.Font = Enum.Font.SourceSansBold
+introText.ZIndex = 12
+
+-- ปุ่มปิดหน้าต้อนรับ (ใช้โลโก้ X จากภาพที่คุณส่งมา)
+local closeIntroBtn = Instance.new("ImageButton", introFrame)
+closeIntroBtn.Size = UDim2.new(0, 100, 0, 100)
+closeIntroBtn.Position = UDim2.new(0.5, -50, 0.18, 0)
+closeIntroBtn.BackgroundTransparency = 1
+closeIntroBtn.Image = "rbxassetid://106752317134812" -- ใช้ Asset ID รูปภาพโลโก้ X ของคุณ
+closeIntroBtn.ZIndex = 12
+
+-- [UI หลักของเมนู]
+local toggleBtn = Instance.new("TextButton", screenGui)
+toggleBtn.Size = UDim2.new(0, 40, 0, 40); toggleBtn.Position = UDim2.new(0, 15, 0.5, -20)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0); toggleBtn.Text = "MENU"; toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.TextSize = 12; toggleBtn.Font = Enum.Font.SourceSansBold
+toggleBtn.Visible = false
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
+applyRainbow(toggleBtn, 2); makeDraggable(toggleBtn)
+
+local mainFrame = Instance.new("Frame", screenGui)
+mainFrame.Size = UDim2.new(0, 220, 0, 420); mainFrame.Position = UDim2.new(0.5, -110, 0.5, -210)
+mainFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0); mainFrame.Visible = false
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 8)
+applyRainbow(mainFrame, 3); makeDraggable(mainFrame)
+
+-- [แถบด้านบน UI หลัก: ข้อความสีรุ้ง สำหรับลากเลื่อน]
+local uiHeaderDrag = Instance.new("TextButton", mainFrame)
+uiHeaderDrag.Size = UDim2.new(1, 0, 0, 30)
+uiHeaderDrag.BackgroundTransparency = 1
+uiHeaderDrag.Text = "(@สคริปฟรี./67/.ติ๊กต๊อก)"
+uiHeaderDrag.TextColor3 = Color3.fromRGB(255, 255, 255)
+uiHeaderDrag.TextSize = 13
+uiHeaderDrag.Font = Enum.Font.SourceSansBold
+applyRainbowText(uiHeaderDrag)
+makeDraggable(mainFrame)
+
+local isIntroClosing = false
+local function closeIntro()
+    if isIntroClosing then return end
+    isIntroClosing = true
+    
+    local tweenInfo = TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local fTween = TweenService:Create(introFrame, tweenInfo, {BackgroundTransparency = 1})
+    local lTween = TweenService:Create(introLine, tweenInfo, {BackgroundTransparency = 1})
+    local tTween = TweenService:Create(introText, tweenInfo, {TextTransparency = 1})
+    local bTween = TweenService:Create(closeIntroBtn, tweenInfo, {ImageTransparency = 1})
+    
+    fTween:Play(); lTween:Play(); tTween:Play(); bTween:Play()
+    task.wait(1)
+    if introFrame and introFrame.Parent then introFrame:Destroy() end
+    toggleBtn.Visible = true
+end
+
+closeIntroBtn.MouseButton1Click:Connect(closeIntro)
+task.spawn(function()
+    task.wait(4)
+    closeIntro()
+end)
+
+toggleBtn.MouseButton1Click:Connect(function() mainFrame.Visible = not mainFrame.Visible end)
+
+local tabContainer = Instance.new("Frame", mainFrame)
+tabContainer.Size = UDim2.new(1, 0, 0, 28)
+tabContainer.Position = UDim2.new(0, 0, 0, 32)
+tabContainer.BackgroundTransparency = 1
+local tabLayout = Instance.new("UIListLayout", tabContainer)
+tabLayout.FillDirection = Enum.FillDirection.Horizontal
+tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+local pages = {}
+local function createPage(name)
+    local page = Instance.new("ScrollingFrame", mainFrame)
+    page.Size = UDim2.new(1, -8, 1, -68)
+    page.Position = UDim2.new(0, 4, 0, 64)
+    page.BackgroundTransparency = 1; page.Visible = false; page.ScrollBarThickness = 2
+    local pageLayout = Instance.new("UIListLayout", page)
+    pageLayout.Padding = UDim.new(0, 6)
+    pages[name] = page
+    
+    local btn = Instance.new("TextButton", tabContainer)
+    btn.Size = UDim2.new(0.5, 0, 1, 0)
+    btn.Text = name; btn.BackgroundColor3 = Color3.fromRGB(20, 20, 20); btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.SourceSansBold; btn.TextSize = 13
+    btn.MouseButton1Click:Connect(function() for n, p in pairs(pages) do p.Visible = (n == name) end end)
+end
+
+createPage("เครื่องมือ")
+createPage("แกล้ง")
+
+local function createBtn(parent, text, callback)
+    local btn = Instance.new("TextButton", parent)
+    btn.Size = UDim2.new(1, 0, 0, 30)
+    btn.BackgroundColor3 = Color3.fromRGB(20, 20, 20); btn.Text = text; btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.SourceSansBold; btn.TextSize = 13
+    Instance.new("UICorner", btn)
+    return btn
+end
+
+-- ==================== หมวดหมู่: เครื่องมือ ====================
+local SpeedBox = Instance.new("TextBox", pages["เครื่องมือ"])
+SpeedBox.Size = UDim2.new(1, 0, 0, 30); SpeedBox.PlaceholderText = "ใส่ความเร็ว (เช่น 100)"
+SpeedBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30); SpeedBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedBox.Font = Enum.Font.SourceSans; SpeedBox.TextSize = 12; Instance.new("UICorner", SpeedBox)
+
+createBtn(pages["เครื่องมือ"], "ตั้งค่าความเร็ว", function() end).MouseButton1Click:Connect(function()
+    local speed = tonumber(SpeedBox.Text)
+    if speed and player.Character and player.Character:FindFirstChild("Humanoid") then
+        player.Character.Humanoid.WalkSpeed = speed
+    end
+end)
+
+local JumpBox = Instance.new("TextBox", pages["เครื่องมือ"])
+JumpBox.Size = UDim2.new(1, 0, 0, 30); JumpBox.PlaceholderText = "ใส่ค่ากระโดด (เช่น 100)"
+JumpBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30); JumpBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+JumpBox.Font = Enum.Font.SourceSans; JumpBox.TextSize = 12; Instance.new("UICorner", JumpBox)
+
+createBtn(pages["เครื่องมือ"], "ตั้งค่าความสูงกระโดด", function() end).MouseButton1Click:Connect(function()
+    local jumpPower = tonumber(JumpBox.Text)
+    if jumpPower and player.Character and player.Character:FindFirstChild("Humanoid") then
+        local humanoid = player.Character.Humanoid
+        humanoid.UseJumpPower = true
+        humanoid.JumpPower = jumpPower
+    end
+end)
+
+-- ปุ่มเปิด-ปิดระบบบิน (Fly Script PRO MAX)
+local FlyBtn = createBtn(pages["เครื่องมือ"], "🚀 เปิดระบบบิน (Fly)", function() end)
+FlyBtn.BackgroundColor3 = Color3.fromRGB(0, 120, 255)
+FlyBtn.MouseButton1Click:Connect(function()
+    pcall(function()
+        loadstring(game:HttpGet("https://rawscripts.net/raw/Universal-Script-Fly-Script-PRO-MAX-35044"))()
+        FlyBtn.Text = "✅ โหลดสคริปต์บินแล้ว"
+        task.wait(1.5)
+        FlyBtn.Text = "🚀 เปิดระบบบิน (Fly)"
+    end)
+end)
+
+local noclipActive = false
+local NoclipBtn = createBtn(pages["เครื่องมือ"], "ทะลุกำแพง: OFF", function() end)
+NoclipBtn.BackgroundColor3 = Color3.fromRGB(170, 0, 0)
+NoclipBtn.MouseButton1Click:Connect(function()
+    noclipActive = not noclipActive
+    if noclipActive then
+        NoclipBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 0)
+        NoclipBtn.Text = "ทะลุกำแพง: ON"
+    else
+        NoclipBtn.BackgroundColor3 = Color3.fromRGB(170, 0, 0)
+        NoclipBtn.Text = "ทะลุกำแพง: OFF"
+    end
+end)
+
+RunService.Stepped:Connect(function()
+    if noclipActive then
+        local char = player.Character
+        if char then
+            for _, v in pairs(char:GetDescendants()) do
+                if v:IsA("BasePart") then v.CanCollide = false end
+            end
+        end
+    end
+end)
+
+local espActive = false
+local ESPBtn = createBtn(pages["เครื่องมือ"], "ESP: OFF", function() end)
+ESPBtn.BackgroundColor3 = Color3.fromRGB(170, 0, 0)
+
+local function createESP(p)
+    if p == player then return end
+    local function addHighlight(character)
+        if character:FindFirstChild("HumanoidRootPart") and not character:FindFirstChild("XRayHighlight") then
+            local highlight = Instance.new("Highlight")
+            highlight.Name = "XRayHighlight"
+            highlight.Adornee = character
+            highlight.Parent = character
+            highlight.FillColor = Color3.fromRGB(255, 0, 0)
+            highlight.FillTransparency = 0.5
+            highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+            highlight.OutlineTransparency = 0
+        end
+    end
+    if p.Character then addHighlight(p.Character) end
+    p.CharacterAdded:Connect(function(character)
+        character:WaitForChild("HumanoidRootPart")
+        if espActive then addHighlight(character) end
+    end)
+end
+
+ESPBtn.MouseButton1Click:Connect(function()
+    espActive = not espActive
+    if espActive then
+        ESPBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 0)
+        ESPBtn.Text = "ESP: ON"
+        for _, p in ipairs(game.Players:GetPlayers()) do createESP(p) end
+    else
+        ESPBtn.BackgroundColor3 = Color3.fromRGB(170, 0, 0)
+        ESPBtn.Text = "ESP: OFF"
+        for _, p in ipairs(game.Players:GetPlayers()) do
+            if p.Character and p.Character:FindFirstChild("XRayHighlight") then
+                p.Character.XRayHighlight:Destroy()
+            end
+        end
+    end
+end)
+game.Players.PlayerAdded:Connect(createESP)
+
+local WarpTargetBox = Instance.new("TextBox", pages["เครื่องมือ"])
+WarpTargetBox.Size = UDim2.new(1, 0, 0, 30); WarpTargetBox.PlaceholderText = "พิมพ์ชื่อเป้าหมาย (วาร์ป)"
+WarpTargetBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30); WarpTargetBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+WarpTargetBox.Font = Enum.Font.SourceSans; WarpTargetBox.TextSize = 12; Instance.new("UICorner", WarpTargetBox)
+
+local WarpBtn = createBtn(pages["เครื่องมือ"], "📍 วาร์ปไปหาเป้าหมาย", function() end)
+WarpBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+local function getPlayer(name)
+    if name == "" then return nil end
+    local pName = string.lower(name)
+    for _, p in ipairs(game.Players:GetPlayers()) do
+        if p ~= player then
+            if string.find(string.lower(p.Name), pName) or string.find(string.lower(p.DisplayName), pName) then
+                return p
+            end
+        end
+    end
+    return nil
+end
+
+WarpBtn.MouseButton1Click:Connect(function()
+    local target = getPlayer(WarpTargetBox.Text)
+    local char = player.Character
+    if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") and char and char:FindFirstChild("HumanoidRootPart") then
+        char.HumanoidRootPart.CFrame = target.Character.HumanoidRootPart.CFrame * CFrame.new(0, 0, 2)
+        WarpBtn.Text = "✅ วาร์ปสำเร็จ!"
+        task.wait(1)
+        WarpBtn.Text = "📍 วาร์ปไปหาเป้าหมาย"
+    end
+end)
+
+createBtn(pages["เครื่องมือ"], "รับไอเทม Click TP", function() end).MouseButton1Click:Connect(function()
+    local t = Instance.new("Tool", player.Backpack)
+    t.Name = "Click TP"; t.RequiresHandle = false
+    t.Activated:Connect(function()
+        if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            player.Character.HumanoidRootPart.CFrame = CFrame.new(player:GetMouse().Hit.Position + Vector3.new(0, 3, 0))
+        end
+    end)
+end)
+
+-- ==================== หมวดหมู่: แกล้ง ====================
+local TargetBox = Instance.new("TextBox", pages["แกล้ง"])
+TargetBox.Size = UDim2.new(1, 0, 0, 30); TargetBox.PlaceholderText = "พิมพ์ชื่อเป้าหมาย"
+TargetBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30); TargetBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+TargetBox.Font = Enum.Font.SourceSans; TargetBox.TextSize = 12; Instance.new("UICorner", TargetBox)
+applyRainbow(TargetBox, 1.5)
+
+local JerkWarpBtn = createBtn(pages["แกล้ง"], "🔥 ท่าเดินหน้า-ถอยหลังรัวๆ (ห่าง 3): OFF", function() end)
+JerkWarpBtn.BackgroundColor3 = Color3.fromRGB(170, 0, 0)
+applyRainbow(JerkWarpBtn, 1.5)
+
+local comboActive = false
+
+JerkWarpBtn.MouseButton1Click:Connect(function()
+    comboActive = not comboActive
+    if comboActive then
+        JerkWarpBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 0)
+        JerkWarpBtn.Text = "🛑 ท่าเดินหน้า-ถอยหลังรัวๆ (ห่าง 3): ON"
+    else
+        JerkWarpBtn.BackgroundColor3 = Color3.fromRGB(170, 0, 0)
+        JerkWarpBtn.Text = "🔥 ท่าเดินหน้า-ถอยหลังรัวๆ (ห่าง 3): OFF"
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if comboActive then
+        local char = player.Character
+        if char and char:FindFirstChild("HumanoidRootPart") then
+            local root = char.HumanoidRootPart
+            local targetPlayer = getPlayer(TargetBox.Text)
+            
+            if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                local targetRoot = targetPlayer.Character.HumanoidRootPart
+                local frontBackOffset = math.abs(math.sin(tick() * 25)) * 3
+                root.CFrame = targetRoot.CFrame * CFrame.new(0, 0, 5 - frontBackOffset)
+            end
+        end
+    end
+end)
+
+pages["เครื่องมือ"].Visible = true
